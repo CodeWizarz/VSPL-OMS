@@ -84,7 +84,19 @@ export function ScheduleStatusPanel() {
       { key: "ref", label: "Customer ref", value: (r) => r.customer_ref },
       { key: "part", label: "Part", value: (r) => r.part },
       { key: "qty", label: "Qty", align: "right", value: (r) => r.qty, render: (r) => r.qty.toLocaleString("en-IN") },
-      { key: "price", label: "Unit price", align: "right", value: (r) => r.unit_price, render: (r) => (r.unit_price ? r.unit_price.toLocaleString("en-IN") : <span className="text-amber-600 font-semibold">no price</span>) },
+      {
+        key: "price", label: "Unit price", align: "right", value: (r) => r.unit_price,
+        render: (r) => (
+          <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+            {r.unit_price ? r.unit_price.toLocaleString("en-IN") : <span className="text-amber-600 font-semibold">no price</span>}
+            <EditPriceButton
+              compact
+              target={r.price_target}
+              onClick={() => r.price_target && setEditRow({ ref: r.schedule, customer: r.customer, part: r.part, qty: r.qty, unitPrice: r.unit_price, target: r.price_target })}
+            />
+          </span>
+        ),
+      },
       { key: "value", label: "Value", align: "right", value: (r) => r.value, render: (r) => <span className="font-bold">{inrFull(r.value)}</span> },
       { key: "status", label: "Status", value: (r) => STATUS_LABEL[r.status] || r.status, render: (r) => <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${STATUS_STYLE[r.status]?.badge || ""}`}>{STATUS_LABEL[r.status] || r.status}</span> },
       { key: "date", label: "Required", align: "right", value: (r) => r.date, render: (r) => dmy(r.date) },
@@ -92,15 +104,6 @@ export function ScheduleStatusPanel() {
       {
         key: "oarnot", label: "Not in OAR", align: "right", value: (r) => r.not_oar_qty,
         render: (r) => <span className={r.not_oar_qty ? "font-semibold text-amber-600" : ""}>{r.not_oar_qty.toLocaleString("en-IN")}</span>,
-      },
-      {
-        key: "edit", label: "", value: () => "", searchable: false,
-        render: (r) => (
-          <EditPriceButton
-            target={r.price_target}
-            onClick={() => r.price_target && setEditRow({ ref: r.schedule, customer: r.customer, part: r.part, qty: r.qty, unitPrice: r.unit_price, target: r.price_target })}
-          />
-        ),
       },
     ],
     [],

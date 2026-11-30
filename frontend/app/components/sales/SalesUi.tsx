@@ -426,9 +426,23 @@ export type PriceEditRow = {
   target: PriceTarget;
 };
 
-/** Small "Edit price" button for a table row; renders nothing when the row has no price to edit. */
-export function EditPriceButton({ target, onClick }: { target?: PriceTarget | null; onClick: () => void }) {
+/** Small "Edit price" button for a table row; renders nothing when the row has no price to edit.
+ *  `compact` is an icon-only pencil that sits right next to the price, always visible (not hover-only). */
+export function EditPriceButton({ target, onClick, compact }: { target?: PriceTarget | null; onClick: () => void; compact?: boolean }) {
   if (!target) return null;
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title="Edit price"
+        aria-label="Edit price"
+        className="no-print inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
+      >
+        <Pencil className="h-3 w-3" />
+      </button>
+    );
+  }
   return (
     <button
       type="button"
