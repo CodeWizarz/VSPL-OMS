@@ -1899,7 +1899,7 @@ export interface VendorTripResult {
   gate_completed_qty: number;
 }
 
-export async function getVendorConfig(): Promise<{ trips_enabled: boolean }> {
+export async function getVendorConfig(): Promise<{ trips_enabled: boolean; dc_link_enabled?: boolean }> {
   const { data } = await api.get("/api/v1/vendor/config");
   return data;
 }
@@ -2858,5 +2858,83 @@ export interface RouteCard {
 }
 export async function getRouteCard(woNumber: string): Promise<RouteCard> {
   const { data } = await api.get(`/api/v1/work-orders/${encodeURIComponent(woNumber)}/route-card`);
+  return data;
+}
+
+// --- DC Software link (v2): the gate sends pieces + a receive gate, DC Software creates / dispatches / counts the DC,
+// OMS follows it through MRB to SCM's approval ---
+export type DcIntentStatus = "PLANNED" | "DC_CREATED" | "AT_VENDOR" | "SECURITY_IN" | "RECEIVED" | "MRB_DONE" | "APPROVED" | "CANCELLED";
+export interface DcIntent {
+  id: string;
+  wo_number: string | null;
+  part_number: string | null;
+  stage: string;
+  source_state: string | null;
+  qty: number;
+  vendor_name: string | null;
+  process_name: string | null;
+  target_return_stage: string;
+  remarks: string | null;
+  expected_return_date: string | null;
+  status: DcIntentStatus;
+  dc_number: string | null;
+  dc_date: string | null;
+  received_qty: number;
+  mrb_applicable: boolean | null;
+  reviewed_ok: number;
+  reviewed_reject: number;
+  reviewed_scrap: number;
+  missing_qty: number;
+  trip_status: string | null;
+  planned_by_name: string | null;
+  planned_at: string | null;
+  dc_notified_at: string | null;
+  dc_notify_error: string | null;
+  outbound_error: string | null;
+  outbound_pending: number;
+  dc_created_at: string | null;
+  out_at: string | null;
+  security_in_at: string | null;
+  received_at: string | null;
+  mrb_done_at: string | null;
+  approved_at: string | null;
+  approved_by_name: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+}
+export interface DcPlanPayload {
+  wo_number: string;
+  stage: string;
+  qty: number;
+  target_return_stage?: string;
+  source_state?: string;
+}
+export async function getDcLinkConfig(): Promise<{ enabled: boolean; dc_configured: boolean; inbound_configured: boolean }> {
+  const { data } = await api.get("/api/v1/vendor/intents/config");
+  return data;
+}
+export async function listDcIntents(status: "OPEN" | "APPROVED" | "CANCELLED" | "ALL" = "OPEN"): Promise<DcIntent[]> {
+  const { data } = await api.get("/api/v1/vendor/intents", { params: { status } });
+  return data;
+}
+/** Production Entry, At Vendor with the DC link: the pieces and the receive gate. Returns the new dispatch. */
+export async function planDcDispatch(payload: DcPlanPayload): Promise<DcIntent> {
+  const { data } = await api.post("/api/v1/vendor/intents", payload);
+  return data;
+}
+export async function resendDcIntent(id: string): Promise<DcIntent> {
+  const { data } = await api.post(`/api/v1/vendor/intents/${encodeURIComponent(id)}/resend`);
+  return data;
+}
+export async function cancelDcIntent(id: string, reason: string): Promise<DcIntent> {
+  const { data } = await api.post(`/api/v1/vendor/intents/${encodeURIComponent(id)}/cancel`, { reason });
+  return data;
+}
+export async function closeShortDcIntent(id: string, reason: string): Promise<DcIntent> {
+  const { data } = await api.post(`/api/v1/vendor/intents/${encodeURIComponent(id)}/close-short`, { reason });
+  return data;
+}
+export async function approveDcIntent(id: string): Promise<DcIntent> {
+  const { data } = await api.post(`/api/v1/vendor/intents/${encodeURIComponent(id)}/approve`);
   return data;
 }

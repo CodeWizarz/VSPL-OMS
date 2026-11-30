@@ -41,6 +41,7 @@ import {
   getVendorConfig,
   getVendorGateState,
   createVendorTrip,
+  planDcDispatch,
   declareWOShortfall,
   MasterRejectionType,
   getMasterMachines,
@@ -108,6 +109,7 @@ export function ProductionEntryContent() {
   const [stageState, setStageState] = useState<any>(null);
   // Vendor trips (docs/vendor-trips-architecture.md): "At vendor" moves pieces and never counts production.
   const [tripsEnabled, setTripsEnabled] = useState(false);
+  const [dcLinkEnabled, setDcLinkEnabled] = useState(false);   // DC Software link: At Vendor = pieces + receive gate only
   const [gateState, setGateState] = useState<any>(null);
   const [tripSource, setTripSource] = useState<"UNPROCESSED" | "COMPLETED" | "">("");
   const [processName, setProcessName] = useState("");
@@ -420,8 +422,13 @@ export function ProductionEntryContent() {
   };
 
   useEffect(() => {
-    getVendorConfig().then((c) => setTripsEnabled(!!c?.trips_enabled)).catch(() => setTripsEnabled(false));
+    getVendorConfig().then((c) => { setTripsEnabled(!!c?.trips_enabled); setDcLinkEnabled(!!c?.dc_link_enabled); }).catch(() => { setTripsEnabled(false); setDcLinkEnabled(false); });
   }, []);
+
+  // DC link, At Vendor: the receive gate starts as the gate the pieces leave from (a different gate is a deliberate choice).
+  useEffect(() => {
+    if (tripsEnabled && dcLinkEnabled && productionType === "VENDOR" && selectedStage) setTargetReturnStage(selectedStage);
+  }, [tripsEnabled, dcLinkEnabled, productionType, selectedStage]);
 
   useEffect(() => {
     if (!tripsEnabled || !woData?.wo_number || !selectedStage) {
@@ -468,7 +475,7 @@ export function ProductionEntryContent() {
       return;
     }
 
-    if (productionType === "VENDOR") {
+    if (productionType === "VENDOR" && !dcSimple) {
       if (!vendorName.trim()) {
         setFormError("Vendor Name is mandatory when recording Vendor production.");
         return;
@@ -500,6 +507,31 @@ export function ProductionEntryContent() {
       setSubmitting(true);
       setFormError("");
       try {
+        if (dcSimple) {
+          // DC Software link: OMS asks only for the pieces and the receive gate. Stores enter the vendor, DC number and
+          // process in DC Software; they come back to Vendor Tracking from there.
+          const sent = await planDcDispatch({
+            wo_number: woData.wo_number,
+            stage: selectedStage,
+            qty: goodQtyNum,
+            source_state: src as "UNPROCESSED" | "COMPLETED",
+            target_return_stage: targetReturnStage || selectedStage,
+          });
+          setSuccessResult({
+            is_trip: true,
+            entry_id: "Sent to DC Software",
+            wo_number: sent.wo_number,
+            stage: sent.stage,
+            good_qty: goodQtyNum,
+            rejected_quantity: 0,
+            production_type: "VENDOR",
+            message: `Sent ${goodQtyNum} pcs of ${sent.wo_number} to vendor. They will be received at ${sent.target_return_stage}. Stores create the DC in DC Software; follow it in Vendor Tracking.`
+              + (sent.dc_notify_error ? ` DC Software was not reached (${sent.dc_notify_error}); use Resend in Vendor Tracking.` : ""),
+          });
+          setGoodQty("");
+          await Promise.all([lookupWO(woData.wo_number), loadAvailableWOs()]);
+          return;
+        }
         const trip = await createVendorTrip({
           wo_number: woData.wo_number,
           stage: selectedStage,
@@ -670,6 +702,8 @@ export function ProductionEntryContent() {
   const remainingTargetForStage = stageState?.in_process_qty ?? activeStage?.in_process_qty ?? 0;
   const curProcTotal = (Number(goodQty) || 0) + (Number(rejectedQty) || 0);
   const isF1ExcessActive = isStageF1 && curProcTotal > remainingTargetForStage && !(tripsEnabled && productionType === "VENDOR");
+  // At Vendor with the DC Software link: only the pieces and the receive gate are asked for here.
+  const dcSimple = tripsEnabled && dcLinkEnabled && productionType === "VENDOR";
   const f1ExcessAmount = isF1ExcessActive ? curProcTotal - remainingTargetForStage : 0;
 
   const handleOpenShortfallModal = () => {
@@ -1211,7 +1245,7 @@ export function ProductionEntryContent() {
                   )}
 
                   {/* Quantities Row */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className={`grid grid-cols-1 gap-4 ${dcSimple ? "" : "sm:grid-cols-2"}`}>
                     <div>
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                         {tripsEnabled && productionType === "VENDOR" ? "PIECES SENT TO THE VENDOR" : "NEW OK QUANTITY (THIS TRANSACTION)"} <span className="text-emerald-600">*</span>
@@ -1229,11 +1263,13 @@ export function ProductionEntryContent() {
                         required
                       />
                       <span className="text-[10px] text-zinc-400 mt-1 block">
-                        Fresh pieces completed in this transaction only — not the cumulative total. Physically unprocessed material available to convert now: {activeStage.in_process_qty} pcs.
+                        {dcSimple
+                          ? `Available at ${selectedStage}: ${gateState?.unprocessed_qty ?? 0} not processed yet, ${gateState?.completed_qty ?? 0} already produced.`
+                          : `Fresh pieces completed in this transaction only — not the cumulative total. Physically unprocessed material available to convert now: ${activeStage.in_process_qty} pcs.`}
                       </span>
                     </div>
 
-                    <div>
+                    {!dcSimple && (<div>
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                         REJECTED QUANTITY (SCRAP)
                       </label>
@@ -1252,7 +1288,7 @@ export function ProductionEntryContent() {
                         }`}
                       />
                       <span className="text-[10px] text-zinc-400 mt-1 block">Stage-specific scrap (generates Non-Conformance record)</span>
-                    </div>
+                    </div>)}
                   </div>
 
                   {/* Defect Code (conditionally highlighted) */}
@@ -1326,7 +1362,7 @@ export function ProductionEntryContent() {
 
                       {productionType === "VENDOR" && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-200/60 dark:border-indigo-900/40">
-                          <div>
+                          {!dcSimple && (<div>
                             <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
                               <Building2 className="h-3.5 w-3.5 text-purple-600" />
                               VENDOR NAME <span className="text-rose-500">*</span>
@@ -1349,9 +1385,9 @@ export function ProductionEntryContent() {
                               <option value="Sri Lakshmi Surface Coatings" />
                               <option value="Apex Heat Treaters" />
                             </datalist>
-                          </div>
+                          </div>)}
 
-                          <div>
+                          {!dcSimple && (<div>
                             <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5 flex items-center gap-1.5">
                               <Truck className="h-3.5 w-3.5 text-purple-600" />
                               DELIVERY CHALLAN NUMBER (DC #) <span className="text-rose-500">*</span>
@@ -1364,15 +1400,35 @@ export function ProductionEntryContent() {
                               className="w-full rounded-xl border border-purple-300 dark:border-purple-800 bg-white dark:bg-zinc-900 px-3.5 py-2 text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-purple-500"
                               required={productionType === "VENDOR"}
                             />
-                          </div>
+                          </div>)}
 
                           {tripsEnabled && (
                             <div className="col-span-full space-y-3 pt-1">
                               <div className="rounded-xl border border-purple-300 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 px-3.5 py-2.5 text-[11px] text-purple-900 dark:text-purple-200">
-                                <strong>Vendor trip.</strong> The pieces are moved to the vendor; <strong>no production is counted</strong> and nothing is entered twice.
-                                When the pieces come back, SCM enters the receive gate in Vendor Tracking. No MRB at receipt.
+                                {dcSimple ? (<>
+                                  <strong>Vendor trip.</strong> Pieces are moved to the vendor; <strong>no production is counted</strong>. Stores create the DC in DC Software and enter the vendor and process there.
+                                  When the material is received, it goes to the gate you choose below by itself.
+                                </>) : (<>
+                                  <strong>Vendor trip.</strong> The pieces are moved to the vendor; <strong>no production is counted</strong> and nothing is entered twice.
+                                  When the pieces come back, SCM enters the receive gate in Vendor Tracking. No MRB at receipt.
+                                </>)}
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {dcSimple && (
+                                <div>
+                                  <label htmlFor="dc-receive-gate" className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">RECEIVE AT GATE <span className="text-rose-500">*</span></label>
+                                  <select
+                                    id="dc-receive-gate"
+                                    value={targetReturnStage || selectedStage}
+                                    onChange={(e) => setTargetReturnStage(e.target.value)}
+                                    className="w-full rounded-xl border border-purple-300 dark:border-purple-800 bg-white dark:bg-zinc-900 px-3.5 py-2.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                                  >
+                                    {["F1", "F2", "F3", "SP", "FI", "PACKING"].filter((g, _i, all) => all.indexOf(g) >= all.indexOf(selectedStage)).map((g) => (
+                                      <option key={g} value={g}>{g === selectedStage ? `${g} (same gate)` : g}</option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                              {(!dcSimple || ((gateState?.unprocessed_qty ?? 0) > 0 && (gateState?.completed_qty ?? 0) > 0)) && (<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <button
                                   type="button"
                                   disabled={(gateState?.unprocessed_qty ?? 0) <= 0}
@@ -1395,8 +1451,8 @@ export function ProductionEntryContent() {
                                   <div className="font-extrabold text-xs">Already produced at {selectedStage}</div>
                                   <div className="text-[10px] text-zinc-500">{gateState?.completed_qty ?? 0} pcs available{(gateState?.at_vendor_from_completed_qty ?? 0) > 0 ? ` · ${gateState.at_vendor_from_completed_qty} already at a vendor` : ""}</div>
                                 </button>
-                              </div>
-                              <div>
+                              </div>)}
+                              {!dcSimple && (<div>
                                 <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">PROCESS AT VENDOR (optional)</label>
                                 <input
                                   type="text"
@@ -1413,7 +1469,7 @@ export function ProductionEntryContent() {
                                   <option value="Grinding" />
                                   <option value="Painting / Coating" />
                                 </datalist>
-                              </div>
+                              </div>)}
                             </div>
                           )}
                           {!tripsEnabled && (<div className="col-span-full pt-1">
@@ -1525,6 +1581,7 @@ export function ProductionEntryContent() {
                   )}
 
                   {/* Machine & Operator Row */}
+                  {!dcSimple && (<>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
@@ -1616,6 +1673,8 @@ export function ProductionEntryContent() {
                       />
                     </div>
                   </div>
+
+                  </>)}
 
                   {/* F1 Excess Production Alert Banner */}
                   {isF1ExcessActive && (
