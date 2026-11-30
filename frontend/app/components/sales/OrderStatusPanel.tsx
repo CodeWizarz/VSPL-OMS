@@ -101,7 +101,19 @@ export function OrderStatusPanel() {
       { key: "po", label: "PO / Schedule ref", value: (r) => r.po },
       { key: "part", label: "Part", value: (r) => r.part },
       { key: "qty", label: "Pending qty", align: "right", value: (r) => r.pending_qty, render: (r) => r.pending_qty.toLocaleString("en-IN") },
-      { key: "price", label: "Unit price", align: "right", value: (r) => r.unit_price, render: (r) => (r.unit_price ? r.unit_price.toLocaleString("en-IN") : <span className="text-amber-600 font-semibold">no price</span>) },
+      {
+        key: "price", label: "Unit price", align: "right", value: (r) => r.unit_price,
+        render: (r) => (
+          <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+            {r.unit_price ? r.unit_price.toLocaleString("en-IN") : <span className="text-amber-600 font-semibold">no price</span>}
+            <EditPriceButton
+              compact
+              target={r.price_target}
+              onClick={() => r.price_target && setEditRow({ ref: r.ref, customer: r.customer, part: r.part, po: r.po, qty: r.pending_qty, unitPrice: r.unit_price, target: r.price_target })}
+            />
+          </span>
+        ),
+      },
       { key: "value", label: "Value", align: "right", value: (r) => r.value, render: (r) => <span className="font-bold">{inrFull(r.value)}</span> },
       { key: "date", label: "Delivery", align: "right", value: (r) => r.date, render: (r) => dmy(r.date) },
       {
@@ -113,15 +125,6 @@ export function OrderStatusPanel() {
             : "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300";
           return <span className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tone}`}>{st}</span>;
         },
-      },
-      {
-        key: "edit", label: "", value: () => "", searchable: false,
-        render: (r) => (
-          <EditPriceButton
-            target={r.price_target}
-            onClick={() => r.price_target && setEditRow({ ref: r.ref, customer: r.customer, part: r.part, po: r.po, qty: r.pending_qty, unitPrice: r.unit_price, target: r.price_target })}
-          />
-        ),
       },
     ],
     [],

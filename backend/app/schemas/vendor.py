@@ -51,6 +51,7 @@ class VendorTripResponse(BaseModel):
 
 class VendorConfigResponse(BaseModel):
     trips_enabled: bool
+    dc_link_enabled: bool = False      # DC Software link on: At Vendor is pieces + receive gate only
 
 
 class VendorReceiveResponse(BaseModel):
