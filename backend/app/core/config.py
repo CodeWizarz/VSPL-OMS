@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     DC_API_URL: str = ""        # e.g. https://dc.vijayspheroidals.in
     DC_API_TOKEN: str = ""      # must equal OMS_INTEGRATION_TOKEN in the DC app
     DC_API_TIMEOUT_SECONDS: float = 5.0
+    # DC Software <-> OMS vendor dispatch sync (SCM plans a dispatch, DC creates / dispatches / receives it, OMS follows).
+    # Off = today's behaviour: no screen, no outbound call, and the inbound endpoints answer 503.
+    DC_INTEGRATION_ENABLED: bool = False
+    DC_INBOUND_TOKEN: str = ""    # the x-dc-token header on every call DC Software makes into OMS
     # Vendor trips (docs/vendor-trips-architecture.md). Off = today's behaviour for NEW vendor
     # entries; trips already created are always understood by the recompute either way.
     VENDOR_TRIPS_ENABLED: bool = False

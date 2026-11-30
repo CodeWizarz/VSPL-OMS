@@ -18,6 +18,7 @@ from app.schemas.vendor import (
 )
 from app.services.vendor_service import VendorService
 from app.services.vendor_trip_service import VendorTripService, SCM_ROLES
+from app.services.dc_link_service import DcLinkService
 from app.models.user import UserRole
 from app.core.roles import PRODUCTION_ENTRY_ROLES, MATERIAL_MOVEMENT_ROLES
 
@@ -79,7 +80,8 @@ def receive_from_vendor(
 @router.get("/config", response_model=VendorConfigResponse)
 def vendor_config(user: User = Depends(get_current_user)):
     """Whether the vendor trip flow is switched on (screens use this to choose their layout)."""
-    return {"trips_enabled": VendorTripService.enabled()}
+    from app.services.dc_link_service import DcLinkService
+    return {"trips_enabled": VendorTripService.enabled(), "dc_link_enabled": DcLinkService.enabled()}
 
 
 @router.get("/gate-state")
@@ -115,6 +117,7 @@ def record_vendor_trip_return(
     user: User = Depends(require_roles(*SCM_ROLES))
 ):
     """Record pieces back from a vendor; SCM decides what happens to pieces that left unprocessed."""
+    DcLinkService.refuse_manual_change(db, trip_id, "receive")
     return VendorTripService.record_return(
         db, trip_id, good_qty=payload.good_qty, scrap_qty=payload.scrap_qty,
         destination_stage=payload.destination_stage,
@@ -130,4 +133,5 @@ def cancel_vendor_trip(
     user: User = Depends(require_roles(*SCM_ROLES))
 ):
     """Cancel a trip that has nothing returned yet; its pieces go back to where they left from."""
+    DcLinkService.refuse_manual_change(db, trip_id, "cancel")
     return VendorTripService.cancel(db, trip_id, payload.reason, current_user=user)

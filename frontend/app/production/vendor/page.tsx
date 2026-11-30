@@ -20,8 +20,10 @@ import {
   X
 } from "lucide-react";
 import { AppShell } from "@/app/components/layout/AppShell";
+import { DcDispatchesPanel } from "./DcDispatchesPanel";
 import { Badge } from "@/app/components/ui/Badge";
 import {
+  getDcLinkConfig,
   getVendorDispatches,
   getVendorSummary,
   receiveVendorDispatch,
@@ -53,6 +55,8 @@ export default function VendorTrackingPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusTab, setStatusTab] = useState<"ACTIVE" | "RECEIVED" | "ALL">("ACTIVE");
+  const [dcLink, setDcLink] = useState(false);          // dispatches sent through DC Software are followed in their own panel
+  useEffect(() => { getDcLinkConfig().then((c) => setDcLink(!!c?.enabled)).catch(() => setDcLink(false)); }, []);
 
   // Receive Modal state
   const [receiveModalItem, setReceiveModalItem] = useState<VendorDispatchItem | null>(null);
@@ -285,6 +289,8 @@ export default function VendorTrackingPage() {
             </div>
           </div>
         )}
+
+        {dcLink && <DcDispatchesPanel />}
 
         {/* Filters and Tabs */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-zinc-900 p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
