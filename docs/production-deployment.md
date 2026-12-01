@@ -22,9 +22,10 @@ Run `deploy.ps1` (builds the image, deploys). It uses `--update-env-vars/--updat
 If traffic is pinned to a revision, a deploy makes a 0% revision: tag it (`update-traffic --update-tags candidate=<rev>`), test, then `update-traffic --to-latest` and remove the tag.
 
 ## DC Software
-The repo has `Dockerfile.cloudrun` (app image) and `Dockerfile.migrate` (migration runner). The app image does not run migrations.
-1. Build: `gcloud builds submit --config deploy/cloudbuild.yaml` is not used; instead build each image with
-   `docker build`-style submit: app `gcloud builds submit . --tag <registry>/dc-material:<tag>` using a copy where `Dockerfile.cloudrun` is named `Dockerfile`; migration runner from `Dockerfile.migrate` the same way (tag `dc-migrate:<date>`).
+The DC repo has `deploy/cloudrun/Dockerfile` (app image), `deploy/cloudrun/Dockerfile.migrate` (migration runner) and matching `cloudbuild-app.yaml` / `cloudbuild-migrate.yaml`. The app image does not run migrations.
+1. Build from a clean checkout of Dc-Software `main`:
+   `gcloud builds submit . --config deploy/cloudrun/cloudbuild-app.yaml --substitutions _TAG=<tag> --region asia-south1`
+   `gcloud builds submit . --config deploy/cloudrun/cloudbuild-migrate.yaml --substitutions _TAG=<tag> --region asia-south1`
 2. Migrate (Cloud Run job `dc-migrate`, needs `DATABASE_URL` and `DIRECT_URL` both from secret `DC_DATABASE_URL` and the Cloud SQL attachment):
    `gcloud run jobs update dc-migrate --image <registry>/dc-migrate:<tag> ...` then `gcloud run jobs execute dc-migrate --wait`. Migrations must be additive so the running app keeps working.
 3. Deploy with `--no-traffic --tag candidate`, check `/login` (200), then `update-traffic --to-latest` and remove the tag.
